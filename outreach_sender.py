@@ -43,10 +43,29 @@ from telegram_connect import API_ID, API_HASH
 
 SOURCE_HUMAN = {"mamba": "мамбы", "lovelaz": "аморуса", "badanga": "баданги", "twinby": "твинби", "vznakomstve": "взнакомстве", "soderganki": "содержанок"}
 
+_intc_cfg_cache = {"v": None, "ts": 0.0}
+def _intcity_cfg() -> dict:
+    import time
+    if time.time() - _intc_cfg_cache["ts"] > 15:
+        try:
+            r = supabase.table("intcity_settings").select("*").eq("key", "global").limit(1).execute()
+            _intc_cfg_cache["v"] = (r.data or [None])[0]
+        except Exception as e:
+            print(f"[OUTREACH] intcity_settings: {e}", flush=True)
+        _intc_cfg_cache["ts"] = time.time()
+    return _intc_cfg_cache["v"] or {}
+
 def _opener(source: str) -> str:
-    if (source or "").lower() == "soderganki":
+    s = (source or "").lower()
+    if s == "soderganki":
         return "Приветик с содержанки, встретимся ?"
-    place = SOURCE_HUMAN.get((source or "").lower(), "сайта")
+    if s == "intimcity":
+        _msg = (_intcity_cfg().get("message") or "").strip()
+        if _msg:
+            return _msg
+        hello = random.choice(["привет", "приветик", "хай", "привет)"])
+        return f"{hello}) увидел твою анкету, встретимся?"
+    place = SOURCE_HUMAN.get(s, "сайта")
     hello = random.choice(["привет", "приветик", "хай", "привет)"])
     return f"{hello}, с {place} 🙂"
 
@@ -65,6 +84,8 @@ async def _send_one(row):
     lead = (row.get("lead_tg") or "").lstrip("@")
     source = row.get("source") or ""
     want = (row.get("sender_username") or "").lstrip("@")
+    if (source or "").lower() == "intimcity" and not want:
+        want = (_intcity_cfg().get("sender_username") or "").lstrip("@")
     if want:
         # фиксированный тг этой карточки
         acc = (supabase.table("telegram_accounts")
@@ -141,7 +162,10 @@ async def outreach_loop():
                 ok = await _send_one(row)
                 if ok:                       # пауза ТОЛЬКО после реальной отправки
                     sent_any = True
-                    if (row.get("sender_username") or "").strip():
+                    if (row.get("source") or "").lower() == "intimcity":
+                        _iv = int(_intcity_cfg().get("interval_sec") or 60)
+                        await asyncio.sleep(max(5, _iv))
+                    elif (row.get("sender_username") or "").strip():
                         await asyncio.sleep(random.uniform(40, 90))   # фикс. тг — бережно
                     else:
                         await asyncio.sleep(random.uniform(12, 25))   # ротация — можно чаще
