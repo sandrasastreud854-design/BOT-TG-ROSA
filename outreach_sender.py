@@ -99,7 +99,11 @@ async def _send_one(row):
         sess = acc.data[0]
         _ukey = (sess.get("username") or want or "").lower()
         if _cooldown_active_until(_ukey):
-            return   # фиксированный аккаунт на паузе — лид ждёт
+            # фикс. тг во флуде — не ждём его, берём любой свободный
+            sess = _pick_rotating_account()
+            if not sess:
+                return   # вообще все заняты — лид ждёт освобождения
+            _ukey = (sess.get("username") or "").lower()
     else:
         # ротация: следующий свободный аккаунт по кругу
         sess = _pick_rotating_account()
