@@ -160,8 +160,18 @@ async def outreach_loop():
     while True:
         try:
             res = (supabase.table("tg_outreach").select("*")
-                   .eq("status", "pending").order("created_at").limit(50).execute())
+                   .eq("status", "pending").order("created_at").limit(100).execute())
             rows = res.data or []
+            _now = datetime.now(timezone.utc)
+            def _due(r):
+                sa = r.get("send_after")
+                if not sa:
+                    return True
+                try:
+                    return datetime.fromisoformat(str(sa).replace("Z", "+00:00")) <= _now
+                except Exception:
+                    return True
+            rows = [r for r in rows if _due(r)]
             sent_any = False
             for row in rows:
                 ok = await _send_one(row)
