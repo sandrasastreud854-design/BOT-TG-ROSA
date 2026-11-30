@@ -123,7 +123,8 @@ async def _send_one(row):
             _mark(row, "skipped", "уже был чат в телеге")
             print(f"[OUTREACH] — @{lead}: уже был чат, пропускаю", flush=True)
             return
-        await client.send_message(entity, _opener(source))
+        _text = (row.get("message") or "").strip() or _opener(source)
+        await client.send_message(entity, _text)
         _mark(row, "sent", None, sess["session_name"])
         print(f"[OUTREACH] ✓ @{lead} ← @{sess.get('username')} (source={source})", flush=True)
         return True
