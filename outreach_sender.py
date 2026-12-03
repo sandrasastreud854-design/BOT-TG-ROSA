@@ -114,26 +114,29 @@ async def _send_one(row):
         _ukey = (sess.get("username") or "").lower()
     client = TelegramClient(StringSession(sess["session_string"]), API_ID, API_HASH)
     try:
-        await client.connect()
-        if not await client.is_user_authorized():
+        await asyncio.wait_for(client.connect(), timeout=30)
+        if not await asyncio.wait_for(client.is_user_authorized(), timeout=20):
             _mark(row, "failed", f"сессия @{sess.get('username')} не авторизована")
             return
         try:
-            entity = await client.get_entity(lead)
+            entity = await asyncio.wait_for(client.get_entity(lead), timeout=30)
         except (UsernameInvalidError, UsernameNotOccupiedError, ValueError):
             _mark(row, "skipped", "ник не найден")
             return
         # не писать, если с этим лидом уже был чат в телеге
-        prior = await client.get_messages(entity, limit=1)
+        prior = await asyncio.wait_for(client.get_messages(entity, limit=1), timeout=30)
         if prior:
             _mark(row, "skipped", "уже был чат в телеге")
             print(f"[OUTREACH] — @{lead}: уже был чат, пропускаю", flush=True)
             return
         _text = (row.get("message") or "").strip() or _opener(source)
-        await client.send_message(entity, _text)
+        await asyncio.wait_for(client.send_message(entity, _text), timeout=45)
         _mark(row, "sent", None, sess["session_name"])
         print(f"[OUTREACH] ✓ @{lead} ← @{sess.get('username')} (source={source})", flush=True)
         return True
+    except asyncio.TimeoutError:
+        _mark(row, "failed", f"таймаут сессии @{sess.get('username')}")
+        print(f"[OUTREACH] ⏱ таймаут @{sess.get('username')} → @{lead}, пропускаю", flush=True)
     except PeerFloodError:
         _ukey = (sess.get("username") or want or "").lower()
         if _ukey:
