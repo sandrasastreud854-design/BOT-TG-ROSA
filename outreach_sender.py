@@ -165,8 +165,10 @@ async def outreach_loop():
     while True:
         try:
             res = (supabase.table("tg_outreach").select("*")
-                   .eq("status", "pending").order("created_at").limit(100).execute())
+                   .eq("status", "pending").order("created_at").limit(300).execute())
             rows = res.data or []
+            # интим-сити в приоритете: его строки идут первыми, остальные источники — после
+            rows.sort(key=lambda r: 0 if (r.get("source") or "").lower() == "intimcity" else 1)
             _now = datetime.now(timezone.utc)
             def _due(r):
                 sa = r.get("send_after")
