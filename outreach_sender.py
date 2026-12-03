@@ -102,12 +102,14 @@ async def _send_one(row):
             # фикс. тг во флуде — не ждём его, берём любой свободный
             sess = _pick_rotating_account()
             if not sess:
+                _mark(row, "pending", "FLOOD: все отправители на паузе")
                 return   # вообще все заняты — лид ждёт освобождения
             _ukey = (sess.get("username") or "").lower()
     else:
         # ротация: следующий свободный аккаунт по кругу
         sess = _pick_rotating_account()
         if not sess:
+            _mark(row, "pending", "FLOOD: все отправители на паузе")
             return   # все активные тг во флуде — лид ждёт, допишем когда освободятся
         _ukey = (sess.get("username") or "").lower()
     client = TelegramClient(StringSession(sess["session_string"]), API_ID, API_HASH)
