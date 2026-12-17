@@ -271,10 +271,14 @@ async def main():
 
     await start_web_server()
 
+    # Юзерботы (multworker + outreach) — ОТДЕЛЬНЫМ процессом, чтобы не морозить бота
+    import subprocess, sys
+    subprocess.Popen([sys.executable, "start_workers.py"])
+    print("🚀 Юзерботы запущены отдельным процессом (start_workers.py)", flush=True)
+
+    # В этом процессе остаются только бот и шедулер отчётов
     asyncio.create_task(safe_run("BOT", bot_main))
-    asyncio.create_task(safe_run("MULTWORKER", multworker_main))
     asyncio.create_task(safe_run("REPORT_SCHEDULER", report_scheduler_main))
-    asyncio.create_task(safe_run("OUTREACH", outreach_loop))
 
     print("✅ ALL TASKS CREATED", flush=True)
 
