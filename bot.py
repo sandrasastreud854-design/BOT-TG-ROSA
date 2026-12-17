@@ -381,7 +381,10 @@ async def full_report_callback(callback: types.CallbackQuery):
     try:
         session_name = callback.data.split(":", 1)[1]
 
-        await callback.answer("📩 Отправляю развёрнутый отчёт в личку")
+        try:
+            await callback.answer("📩 Отправляю развёрнутый отчёт в личку")
+        except Exception:
+            pass  # кнопка старая/запрос устарел — не падаем, отчёт всё равно шлём
         await bot.send_message(
             chat_id=callback.from_user.id,
             text=f"🤖 Анализирую диалоги для @{session_name}..."
@@ -1859,7 +1862,7 @@ async def op_stat_callback(callback: types.CallbackQuery):
 
 async def main():
     print("BOT STARTED")
-    await dp.start_polling(bot)
+    await dp.start_polling(bot, drop_pending_updates=True)
 
 
 if __name__ == "__main__":
