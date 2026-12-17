@@ -151,31 +151,8 @@ def build_report_text(with_ai=False):
     return report_text
 
 
-async def capture_account_id(message: types.Message):
-    """Если пишет подключённая анкета — запоминаем её telegram_id в telegram_accounts."""
-    uname = (message.from_user.username or "").strip()
-    if not uname:
-        return
-    from supabase_db import supabase
-    try:
-        res = await asyncio.to_thread(
-            lambda: supabase.table("telegram_accounts")
-            .select("session_name").eq("username", uname).limit(1).execute()
-        )
-        if res.data:
-            await asyncio.to_thread(
-                lambda: supabase.table("telegram_accounts")
-                .update({"tg_user_id": message.from_user.id})
-                .eq("session_name", res.data[0]["session_name"]).execute()
-            )
-            print(f"✅ tg_user_id: @{uname} -> {message.from_user.id}", flush=True)
-    except Exception as e:
-        print(f"⚠️ capture_account_id error: {e}", flush=True)
-
-
 @dp.message(CommandStart())
 async def start(message: types.Message):
-    await capture_account_id(message)
     try:
         from supabase_db import supabase
         await asyncio.to_thread(
@@ -210,7 +187,7 @@ async def send_report(message: types.Message):
         await message.answer("❌ REPORT_CHAT_ID не указан в .env")
         return
 
-    reports = build_reports_by_accounts(detailed=False)
+    reports = await asyncio.to_thread(build_reports_by_accounts, detailed=False)
 
     if not reports:
         await bot.send_message(REPORT_CHAT_ID, "За этот период новых диалогов нет.")
@@ -410,9 +387,10 @@ async def full_report_callback(callback: types.CallbackQuery):
             text=f"🤖 Анализирую диалоги для @{session_name}..."
         )
 
-        reports = build_reports_by_accounts(
+        reports = await asyncio.to_thread(
+            build_reports_by_accounts,
             detailed=True,
-            session_name_filter=session_name
+            session_name_filter=session_name,
         )
 
         needed_report = None
@@ -498,7 +476,7 @@ async def report_to_channel_callback(callback: types.CallbackQuery):
             if str(row["channel_id"]) == str(channel_id)
         ]
 
-        reports = build_reports_by_accounts(detailed=False)
+        reports = await asyncio.to_thread(build_reports_by_accounts, detailed=False)
 
         filtered = [
             r for r in reports
@@ -778,72 +756,6 @@ async def test_poll(message: types.Message):
         reply_markup=build_operator_keyboard()
     )
 
-
-@dp.message(Command("pollall"))
-async def poll_all_operators(message: types.Message):
-    """[ТЕСТ] Опрос заходов/броней на подключённые анкеты по их telegram_id."""
-    if message.chat.type != "private":
-        return
-
-    from supabase_db import supabase
-    import time as _time
-
-    try:
-        acc_res = await asyncio.to_thread(
-            lambda: supabase.table("telegram_accounts")
-            .select("session_name, username, pc_name, tg_user_id")
-            .eq("status", "active").eq("active", True).execute()
-        )
-        accounts = acc_res.data or []
-    except Exception as e:
-        await message.answer(f"❌ Не смог прочитать анкеты: {e}")
-        return
-
-    if not accounts:
-        await message.answer("❌ Нет активных подключённых анкет.")
-        return
-
-    from datetime import datetime as _dt
-    from zoneinfo import ZoneInfo as _ZI
-    slot_id = "pollall__" + _dt.now(_ZI("Europe/Kyiv")).strftime("%Y-%m-%d_%H:%M")
-    sent, no_id, not_written = 0, [], []
-
-    for acc in accounts:
-        tg_id = acc.get("tg_user_id")
-        pc_name = acc.get("pc_name", "-")
-        uname = acc.get("username") or "-"
-
-        if not tg_id:
-            no_id.append(f"@{uname} (ПК {pc_name})")
-            continue
-
-        operator_poll_state[tg_id] = {
-            "zahody": 0, "broni": 0, "razvoroty": 0,
-            "waiting_for": None, "slot": slot_id, "pc_name": pc_name,
-        }
-
-        try:
-            await bot.send_message(
-                chat_id=tg_id,
-                text=(
-                    f"🧪 [ТЕСТ] Отметь статистику смены (ПК: {pc_name})\n\n"
-                    "Нажми кнопку → введи цифру → нажми ✅ Готово"
-                ),
-                reply_markup=build_operator_keyboard()
-            )
-            sent += 1
-        except Exception as e:
-            not_written.append(f"@{uname} (ПК {pc_name}) — {e}")
-
-    lines = [f"✅ Отправил опрос на {sent} анкет."]
-    if not_written:
-        lines.append(f"\n✍️ Не писали боту / не доставлено ({len(not_written)}):")
-        lines += not_written
-    if no_id:
-        lines.append(f"\n⚠️ Нет tg_user_id — переподключи ({len(no_id)}):")
-        lines += no_id
-    await message.answer("\n".join(lines))
-
 @dp.message(lambda m: m.chat.type == "private" and m.from_user.id in operator_poll_state and operator_poll_state[m.from_user.id].get("waiting_for"))
 async def op_stat_count_input(message: types.Message):
     user_id = message.from_user.id
@@ -963,8 +875,6 @@ async def admin_chat(message: types.Message):
     if message.chat.type != "private":
         return
 
-    await capture_account_id(message)
-
     text = message.text or ""
 
     if text.startswith("/"):
@@ -1070,7 +980,7 @@ async def admin_chat(message: types.Message):
         await message.answer("📊 Собираю отчёт...")
 
         try:
-            reports = build_reports_by_accounts(detailed=False)
+            reports = await asyncio.to_thread(build_reports_by_accounts, detailed=False)
 
             if not reports:
                 await message.answer("За этот период новых диалогов нет.")
