@@ -259,7 +259,9 @@ def build_account_report_text(account_session_name, messages, start_time, end_ti
 
     account_data = load_account_by_session(account_session_name)
 
-    all_messages = fetch_messages_paginated(
+    # messages уже отфильтрованы по этому аккаунту в build_reports_by_accounts —
+    # повторный запрос в Supabase не нужен, именно он и тормозил сборку.
+    all_messages = messages if messages else fetch_messages_paginated(
         start_time=start_time,
         end_time=end_time,
         account_session_name=account_session_name,
