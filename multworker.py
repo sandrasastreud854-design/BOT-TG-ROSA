@@ -145,9 +145,11 @@ async def save_message(
     }
 
     try:
-        supabase.table("telegram_messages").upsert(
-            data, on_conflict="account_session_name,dialog_id,tg_msg_id", ignore_duplicates=True
-        ).execute()
+        await asyncio.to_thread(
+            lambda: supabase.table("telegram_messages").upsert(
+                data, on_conflict="account_session_name,dialog_id,tg_msg_id", ignore_duplicates=True
+            ).execute()
+        )
 
         print(
             f"✅ [{account.get('username')}] "
@@ -241,21 +243,7 @@ async def start_account(account):
 
     client = TelegramClient(StringSession(session_string), API_ID, API_HASH)
 
-    try:
-        await client.connect()
-    except Exception as e:
-        if "AuthKeyDuplicated" in str(type(e)) + str(e):
-            print(f"🗑 Сессия {username} аннулирована (AuthKeyDuplicated) — помечаю unauthorized", flush=True)
-            try:
-                supabase.table("telegram_accounts").update({"status": "unauthorized"}).eq("session_name", account.get("session_name")).execute()
-            except Exception:
-                pass
-            try:
-                await client.disconnect()
-            except Exception:
-                pass
-            return None
-        raise
+    await client.connect()
 
     if not await client.is_user_authorized():
         print(f"❌ Аккаунт {username} не авторизован", flush=True)
@@ -273,11 +261,10 @@ async def start_account(account):
 
     try:
         supabase.table("telegram_accounts").update({
-            "username": me.username or str(me.id),
-            "tg_user_id": me.id,
+            "username": me.username or str(me.id)
         }).eq("session_name", account.get("session_name")).execute()
     except Exception as e:
-        print(f"⚠️ Не смог обновить username/id в Supabase: {e}", flush=True)
+        print(f"⚠️ Не смог обновить username в Supabase: {e}", flush=True)
 
         print("🔎 Загружаю историю сообщений за текущую смену...", flush=True)
 
