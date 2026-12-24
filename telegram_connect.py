@@ -9,6 +9,8 @@ from supabase_db import supabase, link_account_to_channel
 import random
 from telethon.errors import RPCError, FloodWaitError
 from telethon.tl.functions.account import CheckUsernameRequest, UpdateUsernameRequest
+from telethon.tl.functions.contacts import UnblockRequest
+from telethon.errors import YouBlockedUserError
 from pathlib import Path
 from telethon.errors import SessionPasswordNeededError
 import secrets
@@ -574,7 +576,12 @@ async def check_spam(owner_user_id, session_name):
         if not await client.is_user_authorized():
             return f"❌ {name}: не авторизован."
 
-        sent = await client.send_message("SpamBot", "/start")
+        try:
+            sent = await client.send_message("SpamBot", "/start")
+        except YouBlockedUserError:
+            await client(UnblockRequest("SpamBot"))
+            await asyncio.sleep(1)
+            sent = await client.send_message("SpamBot", "/start")
         text = ""
 
         for _ in range(15):
