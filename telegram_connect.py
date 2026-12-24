@@ -5,7 +5,10 @@ import qrcode
 from dotenv import load_dotenv
 from telethon import TelegramClient
 from telethon.sessions import StringSession
-from supabase_db import supabase
+from supabase_db import supabase, link_account_to_channel
+import random
+from telethon.errors import RPCError, FloodWaitError
+from telethon.tl.functions.account import CheckUsernameRequest, UpdateUsernameRequest
 from pathlib import Path
 from telethon.errors import SessionPasswordNeededError
 import secrets
@@ -17,6 +20,7 @@ API_ID = int(os.getenv("TELEGRAM_API_ID"))
 API_HASH = os.getenv("TELEGRAM_API_HASH")
 
 login_clients = {}
+pending_channels = {}
 
 
 def normalize_phone(phone):
@@ -307,6 +311,13 @@ async def save_authorized_account(owner_user_id, client, data):
         "active": True,
     }, on_conflict="session_name").execute()
 
+    channel = pending_channels.pop(owner_user_id, None)
+    if channel and channel[0]:
+        try:
+            link_account_to_channel(str(owner_user_id), session_name, channel[0], channel[1])
+        except Exception as e:
+            print("❌ LINK CHANNEL ERROR:", repr(e), flush=True)
+
     await client.disconnect()
 
     replace_msg = apply_replacement(data.get("replace_session"), session_name)
@@ -480,3 +491,66 @@ def delete_account_by_phone(owner_user_id, phone):
             f"Удалено аккаунтов: {deleted_count}"
         )
     }
+
+WORDS_A = ["soft", "honey", "peach", "sugar", "snow", "warm", "cocoa", "pure", "dusk",
+           "mango", "cozy", "mauve", "ocean", "cream", "tender", "dream", "cosmo",
+           "powder", "vapor", "meadow", "sunset", "dance"]
+WORDS_B = ["dew", "sky", "muse", "star", "dream", "wave", "bay", "day", "tea",
+           "gem", "song", "heart", "dove"]
+ENDINGS = ["va", "na", "sa", "ve", "ne"]
+
+
+def generate_username():
+    while True:
+        if random.random() < 0.6:
+            name = random.choice(WORDS_A) + random.choice(WORDS_B)
+        else:
+            name = random.choice(WORDS_A) + random.choice(ENDINGS)
+
+        no_doubles = all(a != b for a, b in zip(name, name[1:]))
+
+        if 6 <= len(name) <= 9 and no_doubles and not set(name) & set("ilj"):
+            return name
+
+
+async def change_username(owner_user_id, session_name):
+    acc = next((a for a in list_accounts(owner_user_id) if a.get("session_name") == session_name), None)
+
+    if not acc or not acc.get("session_string"):
+        return {"ok": False, "message": "❌ Аккаунт не найден."}
+
+    client = TelegramClient(StringSession(acc["session_string"]), API_ID, API_HASH)
+    last_error = "все варианты заняты"
+
+    try:
+        await client.connect()
+
+        if not await client.is_user_authorized():
+            return {"ok": False, "message": "❌ Аккаунт не авторизован."}
+
+        for _ in range(20):
+            await asyncio.sleep(1)
+            name = generate_username()
+
+            try:
+                if not await client(CheckUsernameRequest(name)):
+                    continue
+                await client(UpdateUsernameRequest(name))
+            except FloodWaitError as e:
+                return {"ok": False, "message": f"⏳ Telegram просит подождать {e.seconds} сек."}
+            except RPCError as e:
+                last_error = str(e)
+                continue
+
+            supabase.table("telegram_accounts").update({"username": name}).eq("session_name", session_name).execute()
+            supabase.table("telegram_messages").update({"account_username": name}).eq("account_session_name", session_name).execute()
+
+            return {"ok": True, "message": f"✅ Юзер изменён: @{acc.get('username') or '-'} → @{name}"}
+
+        return {"ok": False, "message": f"❌ Не получилось: {last_error}"}
+
+    except Exception as e:
+        return {"ok": False, "message": f"❌ Ошибка: {e}"}
+
+    finally:
+        await client.disconnect()
