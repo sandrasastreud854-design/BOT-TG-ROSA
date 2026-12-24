@@ -18,6 +18,8 @@ from telegram_connect import (
     delete_account_by_phone,
     start_qr_login,
     wait_qr_login,
+    change_username,
+    pending_channels,
 )
 from dialog_report import build_report, build_reports_by_accounts
 from pathlib import Path
@@ -450,6 +452,7 @@ async def pick_channel_callback(callback: types.CallbackQuery):
         state["report_channel_title"] = channel_title
 
     state["step"] = "waiting_ad_name"
+    pending_channels[user_id] = (state["report_channel_id"], state["report_channel_title"])
 
     await callback.answer()
     await bot.send_message(
@@ -526,7 +529,8 @@ async def replace_pick_callback(callback: types.CallbackQuery):
     if not old:
         await callback.answer("Аккаунт не найден", show_alert=True)
         return
-
+    
+    pending_channels.pop(user_id, None)
     login_state[user_id] = {
         "step": "waiting_phone",
         "replace_session": old_session,
@@ -614,9 +618,6 @@ async def login_by_qr_callback(callback: types.CallbackQuery):
             accounts = list_accounts(user_id)
             session_name = None
 
-            for acc in accounts:
-                session_name = acc.get("session_name")
-                break
 
             if session_name:
                 await asyncio.to_thread(
@@ -789,6 +790,37 @@ async def op_stat_count_input(message: types.Message):
         reply_markup=build_operator_keyboard()
     )
 
+@dp.message(lambda m: m.chat.type == "private" and (m.text or "").strip() == "ЮЗЕР")
+async def username_menu(message: types.Message):
+    accounts = await asyncio.to_thread(list_accounts, message.from_user.id)
+
+    if not accounts:
+        await message.answer("Пока нет подключенных Telegram-аккаунтов.")
+        return
+
+    buttons = [[InlineKeyboardButton(
+        text=f"@{a.get('username') or 'без юзера'} ({a.get('pc_name') or '-'})",
+        callback_data=f"uname:{a['session_name']}"
+    )] for a in accounts]
+
+    await message.answer("Какому Telegram сменить юзер?", reply_markup=InlineKeyboardMarkup(inline_keyboard=buttons))
+
+
+@dp.callback_query(lambda c: c.data.startswith("uname:"))
+async def username_change_callback(callback: types.CallbackQuery):
+    session_name = callback.data.split(":", 1)[1]
+
+    await callback.answer()
+    await callback.message.answer("⏳ Подбираю юзер...")
+
+    result = await change_username(callback.from_user.id, session_name)
+
+    await callback.message.answer(
+        result["message"],
+        reply_markup=InlineKeyboardMarkup(inline_keyboard=[[
+            InlineKeyboardButton(text="🔁 Другой юзер", callback_data=f"uname:{session_name}")
+        ]])
+    )
 
 @dp.message(Command("testreport"))
 async def test_report(message: types.Message):
@@ -847,7 +879,7 @@ async def test_report(message: types.Message):
         await message.answer(f"✅ Тестовый отчёт отправлен в «{channel_title}»")
 
 
-@dp.message(StateFilter(None))
+@dp.message(StateFilter(None), lambda m: not (m.chat.type == "private" and m.forward_from_chat) and not (m.text or "").startswith("/addchannel"))
 async def admin_chat(message: types.Message):
     # Игнорируем сообщения из каналов и групп — только личка
     # Для групп — только команда Claw
@@ -1098,7 +1130,7 @@ async def admin_chat(message: types.Message):
                         session_name = None
 
                         for acc in accounts:
-                            if acc.get("phone", "").replace("+", "") in phone.replace("+", ""):
+                            if acc.get("phone") and re.sub(r"\D", "", acc["phone"]) == re.sub(r"\D", "", phone):
                                 session_name = acc.get("session_name")
                                 break
 
@@ -1222,6 +1254,7 @@ async def admin_chat(message: types.Message):
         or "тг нужно подключить" in lower_text
     ):
         channels = await refresh_bot_channels(user_id)
+        pending_channels.pop(user_id, None)
 
         login_state[user_id] = {
             "step": "waiting_channel",
@@ -1428,7 +1461,7 @@ async def add_channel_command(message: types.Message):
     )
 
 
-@dp.message(lambda m: m.forward_from_chat is not None)
+@dp.message(lambda m: m.chat.type == "private" and m.forward_from_chat is not None)
 async def forwarded_channel_message(message: types.Message):
     chat = message.forward_from_chat
     channel_id = str(chat.id)
@@ -1713,7 +1746,7 @@ async def load_history_command(message: types.Message):
                             direction = "outgoing" if msg.out else "incoming"
 
                             await asyncio.to_thread(
-                                lambda: supabase.table("telegram_messages").insert({
+                                lambda: supabase.table("telegram_messages").upsert({
                                     "account_session_name": account.get("session_name"),
                                     "account_username": account.get("username") or account.get("phone"),
                                     "dialog_id": str(dialog_id),
@@ -1722,7 +1755,8 @@ async def load_history_command(message: types.Message):
                                     "direction": direction,
                                     "text": msg.raw_text,
                                     "message_date": msg.date.astimezone(dt_timezone.utc).isoformat(),
-                                }).execute()
+                                    "tg_msg_id": msg.id,
+                                }, on_conflict="account_session_name,dialog_id,tg_msg_id", ignore_duplicates=True).execute()
                             )
 
                             existing_keys.add(dedup_key)
