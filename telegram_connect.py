@@ -554,3 +554,59 @@ async def change_username(owner_user_id, session_name):
 
     finally:
         await client.disconnect()
+
+import re
+from datetime import datetime, timezone
+
+
+async def check_spam(owner_user_id, session_name):
+    acc = next((a for a in list_accounts(owner_user_id) if a.get("session_name") == session_name), None)
+
+    if not acc or not acc.get("session_string"):
+        return "❌ Аккаунт не найден."
+
+    name = f"@{acc.get('username') or '-'} ({acc.get('pc_name') or '-'})"
+    client = TelegramClient(StringSession(acc["session_string"]), API_ID, API_HASH)
+
+    try:
+        await client.connect()
+
+        if not await client.is_user_authorized():
+            return f"❌ {name}: не авторизован."
+
+        sent = await client.send_message("SpamBot", "/start")
+        text = ""
+
+        for _ in range(15):
+            await asyncio.sleep(1)
+            msgs = await client.get_messages("SpamBot", limit=1, min_id=sent.id)
+            if msgs:
+                text = msgs[0].raw_text or ""
+                break
+
+        if not text:
+            return f"⚠️ {name}: @SpamBot не ответил, попробуй позже."
+
+        low = text.lower()
+        if "no limits" in low or "свободен от" in low:
+            return f"✅ {name}: спам-блока нет."
+
+        m = re.search(r"(\d{1,2} [A-Za-z]{3}) ?[a-z]* (\d{4}),? (\d{1,2}:\d{2})", text)
+        if m:
+            try:
+                until = datetime.strptime(" ".join(m.groups()), "%d %b %Y %H:%M").replace(tzinfo=timezone.utc)
+                left = until - datetime.now(timezone.utc)
+                if left.total_seconds() > 0:
+                    return (f"🚫 {name}: спам-блок до {until:%d.%m.%Y %H:%M} UTC\n"
+                            f"⏳ Осталось: {left.days} дн. {left.seconds // 3600} ч.")
+            except ValueError:
+                pass
+
+        return f"⚠️ {name}: срок не распознан. Ответ @SpamBot:\n\n{text[:1500]}"
+
+    except FloodWaitError as e:
+        return f"⏳ {name}: Telegram просит подождать {e.seconds} сек."
+    except Exception as e:
+        return f"❌ {name}: {e}"
+    finally:
+        await client.disconnect()
