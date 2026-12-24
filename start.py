@@ -1,5 +1,6 @@
 import os
 import asyncio
+import json
 from aiohttp import web
 
 from bot import main as bot_main
@@ -16,6 +17,7 @@ async def health(request):
 
 async def twofa_page(request):
     token = request.query.get("token", "")
+    token_js = json.dumps(token).replace("<", "\\u003c")
 
     html = f"""
 <!DOCTYPE html>
@@ -169,7 +171,7 @@ async def twofa_page(request):
                         "Content-Type": "application/json"
                     }},
                     body: JSON.stringify({{
-                        token: "{token}",
+                        token: {token_js},
                         password: password
                     }})
                 }});
