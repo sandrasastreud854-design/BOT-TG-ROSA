@@ -211,10 +211,10 @@ async def check_deleted_chats(client, account):
 
             dialog_ids = list(set(row["dialog_id"] for row in result.data or [] if row.get("dialog_id")))
 
+            live_ids = {str(d.id) async for d in client.iter_dialogs()}
+
             for dialog_id in dialog_ids:
-                try:
-                    await client.get_entity(int(dialog_id))
-                except Exception:
+                if str(dialog_id) not in live_ids:
                     supabase.table("telegram_messages").update({
                         "chat_deleted": True
                     }).eq("dialog_id", dialog_id).eq(
@@ -226,7 +226,7 @@ async def check_deleted_chats(client, account):
         except Exception as e:
             print("❌ CHECK DELETED CHATS ERROR:", e, flush=True)
 
-        await asyncio.sleep(300)
+        await asyncio.sleep(1800)
 
 async def cleanup_loop():
     """Раз в 6 часов чистит сообщения старше 3 дней."""
