@@ -298,7 +298,7 @@ async def start_account(account):
                 continue
 
             dialog_id = entity.id
-            if str(dialog_id) in ("777000", "42777"):
+            if str(dialog_id) in ("777000", "42777", "178220800"):
                 continue
 
             dialog_username = getattr(entity, "username", None) or str(dialog_id)
@@ -352,7 +352,7 @@ async def start_account(account):
 
             dialog_id = getattr(chat, "id", event.chat_id)
 
-            if str(dialog_id) in ("777000", "42777"):
+            if str(dialog_id) in ("777000", "42777", "178220800"):
                 print(f"⏭ Системное сообщение Telegram {dialog_id}, пропускаю", flush=True)
                 return
 
