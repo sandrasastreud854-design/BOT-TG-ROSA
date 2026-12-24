@@ -19,6 +19,7 @@ from telegram_connect import (
     start_qr_login,
     wait_qr_login,
     change_username,
+    check_spam,
     pending_channels,
 )
 from dialog_report import build_report, build_reports_by_accounts
@@ -821,6 +822,40 @@ async def username_change_callback(callback: types.CallbackQuery):
             InlineKeyboardButton(text="🔁 Другой юзер", callback_data=f"uname:{session_name}")
         ]])
     )
+
+@dp.message(lambda m: m.chat.type == "private" and (m.text or "").strip() == "СПАМ")
+async def spam_menu(message: types.Message):
+    accounts = await asyncio.to_thread(list_accounts, message.from_user.id)
+
+    if not accounts:
+        await message.answer("Пока нет подключенных Telegram-аккаунтов.")
+        return
+
+    buttons = [[InlineKeyboardButton(
+        text=f"@{a.get('username') or 'без юзера'} ({a.get('pc_name') or '-'})",
+        callback_data=f"spam:{a['session_name']}"
+    )] for a in accounts]
+    buttons.append([InlineKeyboardButton(text="🔍 Проверить все", callback_data="spam:all")])
+
+    await message.answer("Какой Telegram проверить на спам?", reply_markup=InlineKeyboardMarkup(inline_keyboard=buttons))
+
+
+@dp.callback_query(lambda c: c.data.startswith("spam:"))
+async def spam_check_callback(callback: types.CallbackQuery):
+    target = callback.data.split(":", 1)[1]
+    user_id = callback.from_user.id
+
+    await callback.answer()
+    await callback.message.answer("⏳ Проверяю через @SpamBot...")
+
+    if target == "all":
+        accounts = await asyncio.to_thread(list_accounts, user_id)
+        sessions = [a["session_name"] for a in accounts]
+    else:
+        sessions = [target]
+
+    for session_name in sessions:
+        await callback.message.answer(await check_spam(user_id, session_name))
 
 @dp.message(Command("testreport"))
 async def test_report(message: types.Message):
@@ -1715,7 +1750,7 @@ async def load_history_command(message: types.Message):
                             continue
 
                         dialog_id = entity.id
-                        if str(dialog_id) in ("777000", "42777"):
+                        if str(dialog_id) in ("777000", "42777", "178220800"):
                             continue
 
                         dialog_username = getattr(entity, "username", None) or str(dialog_id)
