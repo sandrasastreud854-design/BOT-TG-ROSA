@@ -516,21 +516,17 @@ ENDINGS = ["va", "na", "sa", "ve", "ne", "ly", "lyn", "ra", "ia", "elle", "ette"
 def generate_username():
     while True:
         r = random.random()
-        if r < 0.35:
+        if r < 0.40:
             name = random.choice(WORDS_A) + random.choice(WORDS_B)
-        elif r < 0.55:
+        elif r < 0.65:
             name = random.choice(WORDS_A) + random.choice(ENDINGS)
-        elif r < 0.70:
-            name = random.choice(WORDS_A) + "_" + random.choice(WORDS_B)
-        elif r < 0.82:
-            name = random.choice(WORDS_A) + random.choice(WORDS_B) + str(random.randint(1, 99))
-        elif r < 0.92:
-            name = random.choice(WORDS_A) + str(random.randint(10, 999))
+        elif r < 0.85:
+            name = random.choice(WORDS_A) + random.choice(WORDS_B) + random.choice(ENDINGS)
         else:
-            name = random.choice(WORDS_A) + "_" + random.choice(ENDINGS) + str(random.randint(1, 9))
+            name = random.choice(WORDS_B) + random.choice(WORDS_A)
 
-        # Telegram: 5-32 символа, без __ подряд, не начинается/кончается на _
-        if "__" in name or name.startswith("_") or name.endswith("_"):
+        # только буквы: без пробелов, цифр и _
+        if not name.isalpha():
             continue
 
         no_triples = all(not (a == b == c) for a, b, c in zip(name, name[1:], name[2:]))
