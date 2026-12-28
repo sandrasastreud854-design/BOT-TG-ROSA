@@ -494,24 +494,48 @@ def delete_account_by_phone(owner_user_id, phone):
         )
     }
 
-WORDS_A = ["soft", "honey", "peach", "sugar", "snow", "warm", "cocoa", "pure", "dusk",
-           "mango", "cozy", "mauve", "ocean", "cream", "tender", "dream", "cosmo",
-           "powder", "vapor", "meadow", "sunset", "dance"]
-WORDS_B = ["dew", "sky", "muse", "star", "dream", "wave", "bay", "day", "tea",
-           "gem", "song", "heart", "dove"]
-ENDINGS = ["va", "na", "sa", "ve", "ne"]
+WORDS_A = [
+    "soft", "honey", "peach", "sugar", "snow", "warm", "cocoa", "pure", "dusk",
+    "mango", "cozy", "mauve", "ocean", "cream", "tender", "dream", "cosmo",
+    "powder", "vapor", "meadow", "sunset", "dance", "velvet", "amber", "rose",
+    "pearl", "misty", "coral", "lunar", "berry", "cherry", "maple", "frost",
+    "silk", "sunny", "golden", "hazel", "ivory", "mint", "ruby", "sage",
+    "autumn", "winter", "spring", "summer", "angel", "lovely", "sweet", "candy",
+    "foggy", "breezy", "cloudy", "dewy", "glossy", "shy", "calm", "bloom",
+]
+WORDS_B = [
+    "dew", "sky", "muse", "star", "dream", "wave", "bay", "day", "tea",
+    "gem", "song", "heart", "dove", "moon", "sun", "rain", "mist", "glow",
+    "petal", "flower", "cloud", "storm", "flame", "spark", "charm", "grace",
+    "echo", "aura", "bliss", "pearl", "cat", "fox", "deer", "swan", "lark",
+    "harbor", "shore", "river", "forest", "garden", "haze", "light", "shade",
+]
+ENDINGS = ["va", "na", "sa", "ve", "ne", "ly", "lyn", "ra", "ia", "elle", "ette", "ka", "sha", "ya"]
 
 
 def generate_username():
     while True:
-        if random.random() < 0.6:
+        r = random.random()
+        if r < 0.35:
             name = random.choice(WORDS_A) + random.choice(WORDS_B)
-        else:
+        elif r < 0.55:
             name = random.choice(WORDS_A) + random.choice(ENDINGS)
+        elif r < 0.70:
+            name = random.choice(WORDS_A) + "_" + random.choice(WORDS_B)
+        elif r < 0.82:
+            name = random.choice(WORDS_A) + random.choice(WORDS_B) + str(random.randint(1, 99))
+        elif r < 0.92:
+            name = random.choice(WORDS_A) + str(random.randint(10, 999))
+        else:
+            name = random.choice(WORDS_A) + "_" + random.choice(ENDINGS) + str(random.randint(1, 9))
 
-        no_doubles = all(a != b for a, b in zip(name, name[1:]))
+        # Telegram: 5-32 символа, без __ подряд, не начинается/кончается на _
+        if "__" in name or name.startswith("_") or name.endswith("_"):
+            continue
 
-        if 6 <= len(name) <= 9 and no_doubles and not set(name) & set("ilj"):
+        no_triples = all(not (a == b == c) for a, b, c in zip(name, name[1:], name[2:]))
+
+        if 5 <= len(name) <= 20 and no_triples:
             return name
 
 
